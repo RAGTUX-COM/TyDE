@@ -84,11 +84,11 @@ impl Bitmap {
     /// Whether every pixel has the same colour (a blank page or band).
     pub fn is_uniform(&self) -> bool {
         let first = &self.bgra[..4];
-        self.bgra.chunks_exact(4).all(|p| p == first)
+        self.bgra.as_chunks::<4>().0.iter().all(|p| p == first)
     }
 
     fn from_rgba_premultiplied(width: u32, height: u32, scale: f32, mut data: Vec<u8>) -> Self {
-        for px in data.chunks_exact_mut(4) {
+        for px in data.as_chunks_mut::<4>().0 {
             let a = px[3];
             match a {
                 255 => px.swap(0, 2),
