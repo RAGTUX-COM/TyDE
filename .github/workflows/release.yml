@@ -4,9 +4,11 @@
 #
 # The tag has to match the workspace version in Cargo.toml, or nothing is built. The one
 # archive, tyde-<version>-linux-x64.tar.gz, holds a tyde-<version>-linux-x64/ folder with the
-# stripped `tyde` binary, README.md, LICENSE and the licences of the three font families the
-# binary carries. Everything else the app needs is compiled in (the interface fonts, Typst's
-# own fonts, the project template); there is no desktop entry, icon or installer yet.
+# stripped `tyde` binary, the desktop entry tyde.desktop and install.sh (which puts both under
+# ~/.local), README.md, LICENSE, THIRD-PARTY.md and a licenses/ folder with the licence texts
+# of the fonts and data compiled into the binary. Everything else the app needs is compiled in
+# (the interface fonts, Typst's own fonts, the project template). There is no icon yet: when
+# crates/tyde/resources/linux/icons/hicolor exists, it is packaged as icons/hicolor too.
 #
 # Linux is built on Ubuntu 22.04 deliberately: the binary needs that glibc (2.35) or newer.
 #
@@ -16,15 +18,20 @@
 # and tied to this workflow run and commit. Check a download came from here with
 #   gh attestation verify tyde-<version>-linux-x64.tar.gz --repo RAGTUX-COM/TyDE
 #
-# A pull request that changes this file runs the build as a dry run: the archive is built,
-# started and kept as a workflow artifact, and the version check and publishing are skipped.
+# A pull request that changes this file, or what goes into the archive beside the binary,
+# runs the build as a dry run: the archive is built, started and kept as a workflow artifact,
+# and the version check and publishing are skipped.
 name: Release
 
 on:
   push:
     tags: ["v*"]
   pull_request:
-    paths: [.github/workflows/release.yml]
+    paths:
+      - .github/workflows/release.yml
+      - crates/tyde/resources/linux/**
+      - tools/linux-desktop/**
+      - tools/third-party.py
 
 permissions:
   contents: read
@@ -86,8 +93,13 @@ jobs:
       - name: Build
         run: cargo build --release --locked -p tyde
 
-      # The fonts are compiled into the binary (crates/tyde/src/assets.rs), but the SIL Open
-      # Font License asks for its text to travel with every copy, so the licences go along.
+      # The fonts are compiled into the binary (crates/tyde/src/assets.rs and typst-kit's
+      # embedded-fonts), but their licences ask for the text to travel with every copy, so
+      # licenses/ holds them all. THIRD-PARTY.md is regenerated from this Cargo.lock rather
+      # than copied, so it lists exactly the crates this binary was built from.
+      # A Linux desktop reads an application from a .desktop file and its icon from the icon
+      # theme, not from the binary, so the entry and the installer that puts it under
+      # ~/.local/share go along too.
       - name: Package
         id: package
         run: |
@@ -98,16 +110,24 @@ jobs:
           mkdir -p "dist/$name"
           cp target/release/tyde "dist/$name/"
           strip "dist/$name/tyde"
-          cp README.md LICENSE crates/tyde/assets/fonts/LICENSE-*.txt "dist/$name/"
+          cp README.md LICENSE "dist/$name/"
+          cp crates/tyde/resources/linux/tyde.desktop tools/linux-desktop/install.sh "dist/$name/"
+          if [ -d crates/tyde/resources/linux/icons ]; then
+            cp -r crates/tyde/resources/linux/icons "dist/$name/"
+          fi
+          python3 tools/third-party.py --out "dist/$name/THIRD-PARTY.md" \
+            --licenses "dist/$name/licenses"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "dir=dist/$name" >> "$GITHUB_OUTPUT"
           echo "archive=$name.tar.gz" >> "$GITHUB_OUTPUT"
 
-      # The binary that ships has to start. The window needs a display, but --help is answered
-      # before gpui is touched, so this shows the stripped binary loads, finds its shared
-      # libraries and reads its command line.
+      # The binary that ships has to start. The window needs a display, but --help and
+      # --version are answered before gpui is touched, so this shows the stripped binary
+      # loads, finds its shared libraries, reads its command line and knows its version.
       - name: The binary starts
         env:
           DIR: ${{ steps.package.outputs.dir }}
+          VERSION: ${{ steps.package.outputs.version }}
         run: |
           set -euo pipefail
           out=$("$DIR/tyde" --help)
@@ -116,6 +136,12 @@ jobs:
             "usage: tyde"*) ;;
             *) echo "::error::tyde --help printed something else"; exit 1 ;;
           esac
+          out=$("$DIR/tyde" --version)
+          echo "$out"
+          if [ "$out" != "tyde $VERSION" ]; then
+            echo "::error::tyde --version printed \"$out\", not \"tyde $VERSION\""
+            exit 1
+          fi
 
       - name: Archive
         env:

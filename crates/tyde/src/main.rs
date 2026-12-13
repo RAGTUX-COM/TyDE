@@ -2,7 +2,8 @@
 //!
 //! `tyde [path] [--mode source|flow|page] [--tab document|components|files] [--size WxH]` opens a
 //! folder, or a `.typ` file in its folder, in the shell: the toolbar, the document
-//! panel, the centre in one of the three modes, the Inspector, the status bar.
+//! panel, the centre in one of the three modes, the Inspector, the status bar. `--help` and
+//! `--version` are answered before gpui starts, so they work without a display.
 //!
 //! This crate is the only one that draws. What it shows comes from the gpui-free crates
 //! (`tyde-text`, `tyde-engine`, `tyde-project`, `tyde-highlight`, `tyde-flow`) through
@@ -26,8 +27,13 @@ use session::{LeftTab, Mode};
 use std::path::PathBuf;
 use theme::{metrics as m, Fonts, Theme};
 
-const USAGE: &str =
-    "usage: tyde [path] [--mode source|flow|page] [--tab document|components|files] [--size WxH]";
+const USAGE: &str = concat!(
+    "usage: tyde [path] [--mode source|flow|page] [--tab document|components|files] [--size WxH]\n",
+    "       tyde --help | --version",
+);
+
+/// What `--version` prints: the workspace version, as the release archive is named.
+const VERSION: &str = concat!("tyde ", env!("CARGO_PKG_VERSION"));
 
 struct Args {
     path: Option<PathBuf>,
@@ -49,6 +55,10 @@ fn parse_args() -> Result<Args, String> {
         match a.as_str() {
             "-h" | "--help" => {
                 println!("{USAGE}");
+                std::process::exit(0);
+            }
+            "-V" | "--version" => {
+                println!("{VERSION}");
                 std::process::exit(0);
             }
             "--mode" => {
