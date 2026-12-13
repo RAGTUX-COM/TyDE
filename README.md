@@ -88,15 +88,16 @@ which a desktop install almost always has already:
 | Library | Why | Debian, Ubuntu | Fedora |
 |---|---|---|---|
 | libxcb, libxkbcommon, libxkbcommon-x11 | linked: X11 windows and the keyboard | `libxcb1 libxkbcommon0 libxkbcommon-x11-0` | `libxcb libxkbcommon libxkbcommon-x11` |
-| fontconfig, FreeType | linked: finding and reading system fonts | `libfontconfig1 libfreetype6` | `fontconfig freetype` |
 | Wayland client | loaded at start on a Wayland session | `libwayland-client0` | `libwayland-client` |
 | Vulkan loader and a driver | loaded at start: drawing | `libvulkan1 mesa-vulkan-drivers` | `vulkan-loader mesa-vulkan-drivers` |
 | EGL, wayland-egl (fallback) | loaded when no Vulkan device is found | `libegl1 libegl-mesa0 libwayland-egl1` | `libglvnd-egl mesa-libEGL libwayland-egl` |
 
-A proprietary GPU driver brings its own Vulkan driver in place of Mesa's. `tyde --version`
-and `tyde --help` need none of the loaded libraries, so they show whether the binary starts
-at all; if the window does not open, `vulkaninfo --summary` (package `vulkan-tools`) shows
-whether Vulkan finds a device.
+The fontconfig and FreeType libraries are needed to build TyDE but not to run the release
+binary: it finds system fonts by reading fontconfig's configuration (`/etc/fonts`) itself, and
+its own interface and Typst fonts are compiled in. A proprietary GPU driver brings its own
+Vulkan driver in place of Mesa's. `tyde --version` and `tyde --help` need none of the loaded
+libraries, so they show whether the binary starts at all; if the window does not open,
+`vulkaninfo --summary` (package `vulkan-tools`) shows whether Vulkan finds a device.
 
 ## Building
 
