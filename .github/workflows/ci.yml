@@ -1,4 +1,5 @@
-# Runs on every push to a branch and on pull requests.
+# Runs on pushes to main and on pull requests, or by hand on any branch (Actions, Run
+# workflow). Branches are tested through their pull request, so a PR branch is not built twice.
 #
 # Linux only, as TyDE is Linux first: formatting, lints with warnings as errors, every crate's
 # tests (the libraries and the app's plain functions; nothing opens a window), and the demo
@@ -7,8 +8,9 @@ name: CI
 
 on:
   push:
-    branches: ["**"]
+    branches: [main]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
