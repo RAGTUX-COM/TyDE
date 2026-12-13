@@ -1,0 +1,183 @@
+# Builds TyDE for Linux and attaches the archive to a release, triggered by pushing a `v*` tag:
+#
+#   git tag -a v0.1.0 -m "TyDE 0.1.0" && git push origin v0.1.0
+#
+# The tag has to match the workspace version in Cargo.toml, or nothing is built. The one
+# archive, tyde-<version>-linux-x64.tar.gz, holds a tyde-<version>-linux-x64/ folder with the
+# stripped `tyde` binary, README.md, LICENSE and the licences of the three font families the
+# binary carries. Everything else the app needs is compiled in (the interface fonts, Typst's
+# own fonts, the project template); there is no desktop entry, icon or installer yet.
+#
+# Linux is built on Ubuntu 22.04 deliberately: the binary needs that glibc (2.35) or newer.
+#
+# The release is created as a draft prerelease, to be read over and published by hand; if one
+# for the tag exists already, the archive is uploaded to it again. Nothing is code-signed, but
+# the archive gets a build provenance attestation, signed through GitHub's Sigstore instance
+# and tied to this workflow run and commit. Check a download came from here with
+#   gh attestation verify tyde-<version>-linux-x64.tar.gz --repo RAGTUX-COM/TyDE
+#
+# A pull request that changes this file runs the build as a dry run: the archive is built,
+# started and kept as a workflow artifact, and the version check and publishing are skipped.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  pull_request:
+    paths: [.github/workflows/release.yml]
+
+permissions:
+  contents: read
+
+# A newer push to a pull request ends its older dry run; a tag's run is never cut short.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  # Fail before the build if the tag and the workspace version disagree: the archive is named
+  # from the manifest version, and the release from the tag, so they have to match.
+  version:
+    name: Tag matches Cargo.toml
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: Compare
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          manifest=$(sed -n '/^\[workspace\.package\]/,/^\[/p' Cargo.toml \
+            | sed -n 's/^version = "\(.*\)"$/\1/p')
+          echo "tag=$tag manifest=$manifest"
+          if [ "$tag" != "$manifest" ]; then
+            echo "::error::tag $GITHUB_REF_NAME does not match workspace version $manifest"
+            exit 1
+          fi
+
+  build:
+    name: linux-x64
+    needs: version
+    # The version check is skipped on a pull request; build then anyway, but not after it failed.
+    if: ${{ !failure() && !cancelled() }}
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v7
+
+      # gpui links libxcb and libxkbcommon, and font-kit freetype and fontconfig.
+      - name: Install the build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential pkg-config \
+            libfontconfig-dev libfreetype6-dev \
+            libwayland-dev libxkbcommon-dev libxkbcommon-x11-dev \
+            libxcb1-dev libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev \
+            libssl-dev libvulkan-dev libgl1-mesa-dev
+
+      - name: The toolchain rust-toolchain.toml asks for
+        run: rustup show active-toolchain || rustup toolchain install
+
+      # No cache: a release is built from nothing, and a cache saved under one tag could not
+      # be read by the next tag's run anyway.
+      # --locked: Cargo.lock pins libc and the gpui revision on purpose (see Cargo.toml).
+      - name: Build
+        run: cargo build --release --locked -p tyde
+
+      # The fonts are compiled into the binary (crates/tyde/src/assets.rs), but the SIL Open
+      # Font License asks for its text to travel with every copy, so the licences go along.
+      - name: Package
+        id: package
+        run: |
+          set -euo pipefail
+          version=$(sed -n '/^\[workspace\.package\]/,/^\[/p' Cargo.toml \
+            | sed -n 's/^version = "\(.*\)"$/\1/p')
+          name="tyde-$version-linux-x64"
+          mkdir -p "dist/$name"
+          cp target/release/tyde "dist/$name/"
+          strip "dist/$name/tyde"
+          cp README.md LICENSE crates/tyde/assets/fonts/LICENSE-*.txt "dist/$name/"
+          echo "dir=dist/$name" >> "$GITHUB_OUTPUT"
+          echo "archive=$name.tar.gz" >> "$GITHUB_OUTPUT"
+
+      # The binary that ships has to start. The window needs a display, but --help is answered
+      # before gpui is touched, so this shows the stripped binary loads, finds its shared
+      # libraries and reads its command line.
+      - name: The binary starts
+        env:
+          DIR: ${{ steps.package.outputs.dir }}
+        run: |
+          set -euo pipefail
+          out=$("$DIR/tyde" --help)
+          echo "$out"
+          case "$out" in
+            "usage: tyde"*) ;;
+            *) echo "::error::tyde --help printed something else"; exit 1 ;;
+          esac
+
+      - name: Archive
+        env:
+          DIR: ${{ steps.package.outputs.dir }}
+          ARCHIVE: ${{ steps.package.outputs.archive }}
+        run: |
+          set -euo pipefail
+          tar -C dist -czf "dist/$ARCHIVE" "${DIR#dist/}"
+          rm -rf "$DIR"
+          tar -tzvf "dist/$ARCHIVE"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: linux-x64
+          path: dist/*.tar.gz
+          if-no-files-found: error
+
+  publish:
+    name: Attach to the release
+    needs: [version, build]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-22.04
+    # Only this job writes or signs: id-token mints the OIDC token Sigstore certifies, and
+    # attestations stores the result on the repository.
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+
+      # Name the inputs explicitly so SHA256SUMS can never list itself. Bare file names, so
+      # `sha256sum -c SHA256SUMS` works in the folder the files were downloaded to.
+      - name: Checksums
+        run: |
+          set -euo pipefail
+          cd dist
+          sha256sum tyde-*.tar.gz > SHA256SUMS
+          cat SHA256SUMS
+
+      - name: Attest build provenance
+        uses: actions/attest@v4
+        with:
+          subject-path: dist/tyde-*.tar.gz
+
+      # A draft, so the notes can be read over before anyone sees it, and a prerelease until
+      # TyDE is ready for important documents. A re-run for the same tag replaces the files on
+      # the release that is there.
+      - name: Upload the archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          ls -l dist
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/* --clobber
+          else
+            gh release create "$TAG" --draft --prerelease --verify-tag --generate-notes \
+              --title "TyDE ${TAG#v}" dist/*
+          fi
