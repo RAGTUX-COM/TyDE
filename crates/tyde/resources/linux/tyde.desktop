@@ -1,0 +1,26 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=TyDE
+GenericName=Typst Editor
+Comment=Write Typst documents in source, typeset blocks and true pages
+# One argument: a folder, or a .typ file (a file inside a TyDE project opens the project).
+# tools/linux-desktop/install.sh rewrites this line to the absolute path when the binary is not
+# on PATH, which is the case for an unpacked release archive.
+Exec=tyde %f
+# A theme name, not a path: the hicolor icons would be installed as tyde.png / tyde.svg.
+# TyDE has no icon yet, so until it does the menu and the task bar show the desktop's generic
+# application icon.
+Icon=tyde
+Terminal=false
+Categories=Office;Publishing;
+Keywords=typst;typesetting;latex;document;pdf;markup;
+# text/vnd.typst is the type shared-mime-info 2.5 gives *.typ; text/x-typst is its older name
+# (2.4), kept as an alias. On a system whose shared-mime-info predates both, a .typ file is
+# plain text and TyDE is offered for it only through "Open With" > other application.
+# inode/directory offers TyDE for a folder, which is the shape a TyDE project has.
+MimeType=text/vnd.typst;text/x-typst;inode/directory;
+StartupNotify=true
+# gpui sets this as the Wayland app_id and the X11 WM_CLASS (WindowOptions::app_id in
+# crates/tyde/src/main.rs); it is what ties the running window to this entry in the task bar.
+StartupWMClass=tyde

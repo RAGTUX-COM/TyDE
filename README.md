@@ -61,6 +61,44 @@ project*, a folder laid out so the IDE can understand it: content files of marku
 components, the components in `components/`, and a theme that reads its values from one
 dictionary of tokens. The structure is assisted, not required.
 
+## Installing
+
+Each release has a Linux x86_64 archive, `tyde-<version>-linux-x64.tar.gz`, built on Ubuntu
+22.04: it runs on glibc 2.35 or newer. Unpack it and run the binary, or put TyDE in the
+desktop's menu:
+
+```sh
+tar xzf tyde-0.1.0-linux-x64.tar.gz
+cd tyde-0.1.0-linux-x64
+./tyde path/to/folder-or-file.typ
+./install.sh                 # copies tyde to ~/.local/bin, the menu entry to ~/.local/share
+./install.sh --uninstall     # takes both away again
+```
+
+From a checkout, `cargo build --release -p tyde` and then `tools/linux-desktop/install.sh` do
+the same. `install.sh --help` lists its options (another binary, a system-wide prefix). The
+menu entry offers TyDE for `.typ` files and folders without making it the default for
+either. TyDE has no icon yet, so the menu and the task bar show the desktop's generic one.
+Started from the menu with nothing to open, it opens the folder it was started in, usually
+the home folder.
+
+TyDE needs a GPU with Vulkan, or failing that OpenGL through EGL, and these system libraries,
+which a desktop install almost always has already:
+
+| Library | Why | Debian, Ubuntu | Fedora |
+|---|---|---|---|
+| libxcb, libxkbcommon, libxkbcommon-x11 | linked: X11 windows and the keyboard | `libxcb1 libxkbcommon0 libxkbcommon-x11-0` | `libxcb libxkbcommon libxkbcommon-x11` |
+| Wayland client | loaded at start on a Wayland session | `libwayland-client0` | `libwayland-client` |
+| Vulkan loader and a driver | loaded at start: drawing | `libvulkan1 mesa-vulkan-drivers` | `vulkan-loader mesa-vulkan-drivers` |
+| EGL, wayland-egl (fallback) | loaded when no Vulkan device is found | `libegl1 libegl-mesa0 libwayland-egl1` | `libglvnd-egl mesa-libEGL libwayland-egl` |
+
+The fontconfig and FreeType libraries are needed to build TyDE but not to run the release
+binary: it finds system fonts by reading fontconfig's configuration (`/etc/fonts`) itself, and
+its own interface and Typst fonts are compiled in. A proprietary GPU driver brings its own
+Vulkan driver in place of Mesa's. `tyde --version` and `tyde --help` need none of the loaded
+libraries, so they show whether the binary starts at all; if the window does not open,
+`vulkaninfo --summary` (package `vulkan-tools`) shows whether Vulkan finds a device.
+
 ## Building
 
 You need a stable Rust toolchain and, for the app, the libraries GPUI links against (xcb,
@@ -115,12 +153,23 @@ The editor's own keys follow JetBrains and VS Code on Linux; the table is in
 | `crates/tyde-highlight` | Typst syntax highlighting. |
 | `docs/tyde-demo` | The demo handbook. |
 | `docs/design` | Reference mockups of the three views. |
+| `crates/tyde/resources/linux` | The desktop entry, `tyde.desktop`. |
 | `tools/shot.sh` | Screenshots of the app on a virtual display, with scripted input. |
+| `tools/linux-desktop/install.sh` | Installs the binary and the desktop entry under `~/.local`. |
+| `tools/third-party.py` | Writes `THIRD-PARTY.md` from `cargo metadata`. |
 
 ## Licence
 
 MIT, see [LICENSE](LICENSE).
 
-The app bundles Inter, JetBrains Mono and Source Serif 4, each under the SIL Open Font License
-1.1; their licences are in `crates/tyde/assets/fonts`. The Typst compiler is Apache-2.0. GPUI
-is Apache-2.0.
+The `tyde` binary carries the work of others, listed with their licences in
+[THIRD-PARTY.md](THIRD-PARTY.md): the Rust crates it links (among them the Typst compiler and
+GPUI, both Apache-2.0), the interface fonts Inter, JetBrains Mono and Source Serif 4 (each
+under the SIL Open Font License 1.1), and the fonts and data Typst compiles in (Libertinus
+Serif, New Computer Modern, DejaVu Sans Mono and others, from the `typst-assets` crate).
+
+In a release archive every one of those licence texts is in its `licenses/` folder. In this
+repository the three interface font licences are beside the fonts in
+`crates/tyde/assets/fonts`, and the Typst fonts' licences are in the `NOTICE` file of
+`typst-assets`; `tools/third-party.py --licenses <dir>` copies all of them into one folder,
+which is how the archive's is made.
