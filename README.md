@@ -5,6 +5,8 @@ A dedicated desktop IDE for [Typst](https://typst.app), written in Rust on
 
 TyDE is an independent project and is not affiliated with Typst.
 
+Questions and discussion: [Discord](https://discord.gg/TeaYB7ArbJ).
+
 ## Status
 
 **Early software, usable for small documents, not yet for important ones.** You can open a
