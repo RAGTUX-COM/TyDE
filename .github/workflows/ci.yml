@@ -26,7 +26,7 @@ jobs:
     name: rustfmt
     runs-on: ubuntu-22.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: The toolchain rust-toolchain.toml asks for
         run: rustup show active-toolchain || rustup toolchain install
@@ -37,7 +37,7 @@ jobs:
     name: lint, test and demo
     runs-on: ubuntu-22.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # gpui links libxcb and libxkbcommon, and font-kit freetype and fontconfig.
       - name: Install the build dependencies
@@ -53,7 +53,7 @@ jobs:
       - name: The toolchain rust-toolchain.toml asks for
         run: rustup show active-toolchain || rustup toolchain install
 
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: |
             ~/.cargo/registry/index
